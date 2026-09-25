@@ -1,0 +1,106 @@
+:root {
+  --accent: #3dbe8b;
+  --accent-bg: rgba(61, 190, 139, 0.14);
+  --accent-border: rgba(61, 190, 139, 0.45);
+  --accent-text: #8fe0bf;
+}
+* {
+  box-sizing: border-box;
+}
+html,
+body {
+  margin: 0;
+  background: #101113;
+  color: #f2f1ec;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -webkit-tap-highlight-color: transparent;
+}
+button,
+input,
+select,
+textarea {
+  font-family: inherit;
+  font-size: inherit;
+}
+button {
+  cursor: pointer;
+}
+button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+input:focus,
+select:focus,
+textarea:focus,
+button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+input::placeholder,
+textarea::placeholder {
+  color: #5f6368;
+}
+select {
+  appearance: none;
+  -webkit-appearance: none;
+}
+a {
+  color: var(--accent);
+}
+.chips {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  padding: 2px 0 6px;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+}
+.chips::-webkit-scrollbar {
+  display: none;
+}
+.chips > * {
+  flex: 0 0 auto;
+}
+.scan-video {
+  width: 100%;
+  height: 58vh;
+  max-height: 520px;
+  object-fit: cover;
+  background: #000;
+  border-radius: 14px;
+  display: block;
+}
+.scan-reticle {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 62%;
+  aspect-ratio: 1;
+  transform: translate(-50%, -50%);
+  border: 2px solid rgba(255, 255, 255, 0.55);
+  border-radius: 12px;
+  pointer-events: none;
+  box-shadow: 0 0 0 999px rgba(0, 0, 0, 0.35);
+}
+.scan-hit {
+  animation: flash 0.35s ease-out;
+}
+@keyframes flash {
+  from {
+    box-shadow: 0 0 0 0 var(--accent), 0 0 0 999px rgba(0, 0, 0, 0.35);
+  }
+  to {
+    box-shadow: 0 0 0 14px transparent, 0 0 0 999px rgba(0, 0, 0, 0.35);
+  }
+}
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, 12px);
+  }
+  to {
+    opacity: 1;
+    transform: translate(-50%, 0);
+  }
+}
