@@ -1,0 +1,14 @@
+node_modules/
+dist/
+data/
+.env
+*.log
+.DS_Store
+tls/*.key
+tls/*.crt
+tls/*.csr
+tls/*.ext
+tls/*.srl
+tls/ca/
+ollama/
+dns/dnsmasq.conf
