@@ -1,0 +1,61 @@
+# Access log with the site name (read by the lab map from the container logs).
+log_format lab '$remote_addr $host "$request" $status $body_bytes_sent "$http_user_agent"';
+
+# https://meds.local -> the medicine container. HTTPS only: browsers allow the camera solely on
+# secure origins. Served for MEDS_HOST and the server's LAN IP (both are in the certificate) only.
+# Rendered by the nginx image's entrypoint (envsubst) into /etc/nginx/conf.d/meds.conf.
+# Any other name on 443 (lab.local, gym.local, a typo…) gets the connection closed, nothing served.
+# The certificate is still needed here so the TLS handshake can complete before nginx drops it.
+server {
+    listen 443 ssl default_server;
+    http2 on;
+    server_name _;
+    ssl_certificate     /etc/nginx/tls/server.crt;
+    ssl_certificate_key /etc/nginx/tls/server.key;
+    return 444;
+}
+
+# The gym and the dashboard live on port 80. Browsers that try https first would hit the closed
+# default server above; instead send them back to http for those names (certificate covers them).
+server {
+    listen 443 ssl;
+    http2 on;
+    server_name ${HTTP_REDIRECT_HOSTS};
+    ssl_certificate     /etc/nginx/tls/server.crt;
+    ssl_certificate_key /etc/nginx/tls/server.key;
+    return 301 http://$host$request_uri;
+}
+
+server {
+    listen 443 ssl;
+    http2 on;
+    server_name ${MEDS_HOST} ${LAN_IP};
+    access_log /var/log/nginx/access.log lab;
+
+    ssl_certificate     /etc/nginx/tls/server.crt;
+    ssl_certificate_key /etc/nginx/tls/server.key;
+    ssl_protocols TLSv1.2 TLSv1.3;
+    ssl_session_cache shared:SSL:1m;
+    ssl_session_timeout 1d;
+
+    client_max_body_size 8m;   # box photos (downscaled by the app, but allow headroom)
+
+    # Root certificate for phones. Served inline (no Content-Disposition) so iOS Safari offers
+    # "Install profile" and Android offers "Install certificate".
+    location = /ca.crt {
+        root /etc/nginx/tls;
+        default_type application/x-x509-ca-cert;
+        add_header Cache-Control "no-store";
+    }
+
+    location / {
+        proxy_no_cache 1;
+        proxy_cache_bypass 1;
+        proxy_pass http://medicine:8080;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+    }
+}
