@@ -1,0 +1,121 @@
+services:
+  # Tailscale node "meds": the family's phones reach this stack from anywhere through it (README →
+  # "Away from home"). It owns the network namespace that the proxy and the .home DNS share, so the
+  # only things reachable through Tailscale are nginx on 443 and dnsmasq on 53 — nothing else on
+  # the server. Login state lives in ./data/tailscale (survives rebuilds).
+  tailscale:
+    image: tailscale/tailscale:latest
+    container_name: medicine-tailscale
+    hostname: meds
+    ports:
+      - "${HTTPS_PORT:-443}:443"     # the LAN still reaches nginx directly (meds.home / meds.local)
+    volumes:
+      - ./data/tailscale:/var/lib/tailscale
+      - /dev/net/tun:/dev/net/tun
+    cap_add:
+      - NET_ADMIN
+      - NET_RAW
+    # plain tailscaled (not the image's start-up script, which re-runs the login every minute and
+    # invalidates the link). First login: docker compose exec tailscale tailscale up --hostname=meds --accept-dns=false
+    # After that the saved state reconnects by itself.
+    command: tailscaled --state=/var/lib/tailscale/tailscaled.state --socket=/var/run/tailscale/tailscaled.sock
+    restart: unless-stopped
+
+  # Answers meds.home (and any other .home name in dns/dnsmasq.conf) with the node's Tailscale
+  # address, for phones that are away from home. Reachable only through Tailscale (port 53 is not
+  # published to the LAN, where the router's own DNS Host table does this job).
+  dns:
+    build: ./dns
+    container_name: medicine-dns
+    network_mode: service:tailscale
+    volumes:
+      - ./dns/dnsmasq.conf:/etc/dnsmasq.conf:ro
+    depends_on:
+      - tailscale
+    restart: unless-stopped
+
+  # nginx on 443 (HTTPS only — the phone camera needs a secure context). Port 80 belongs to the gym app.
+  # Shares the Tailscale container's network, so the same 443 serves the LAN and the family away.
+  proxy:
+    image: nginx:1.27-alpine
+    container_name: medicine-proxy
+    network_mode: service:tailscale
+    volumes:
+      - ./proxy/templates:/etc/nginx/templates:ro
+      - ./tls:/etc/nginx/tls:ro
+    environment:
+      - MEDS_HOST=${MEDS_HOST:-meds.local}
+      - LAN_IP=${LAN_IP:?set LAN_IP in .env}
+      - HTTP_REDIRECT_HOSTS=${HTTP_REDIRECT_HOSTS:-gym.local}
+    depends_on:
+      - medicine
+      - tailscale
+    restart: unless-stopped
+
+  medicine:
+    build: .
+    container_name: medicine-app
+    expose:
+      - "8080"
+    volumes:
+      - ./data:/data
+      # RainbowMiner's config, so the app can borrow the vision GPU from mining (see README).
+      - ${MINER_CONFIG_DIR:?set MINER_CONFIG_DIR in .env}:/miner
+    environment:
+      - DB_PATH=/data/medicine.db
+      - LOOKUP_ENABLED=${LOOKUP_ENABLED:-1}
+      - OLLAMA_URL=http://ollama:11434
+      - VISION_MODEL=${VISION_MODEL:-qwen3-vl:4b-instruct}
+      - MINER_CONFIG=${MINER_CONFIG:-/miner/config.txt}
+      - VISION_GPU_NAME=${VISION_GPU_NAME:-GPU#02}
+      - VISION_GPU_UUID=${VISION_GPU_UUID:-}
+      - PEOPLE=${PEOPLE:-}
+      - GPU_HOLD_SECONDS=${GPU_HOLD_SECONDS:-420}
+      - GPU_WAIT_SECONDS=${GPU_WAIT_SECONDS:-100}
+    # "utility" only: lets the app run nvidia-smi to see when the miner has left the card.
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              device_ids: ["${VISION_GPU_UUID:?set VISION_GPU_UUID in .env}"]
+              capabilities: [utility]
+    restart: unless-stopped
+
+  # Local vision model (reads the box photo). Sees only the borrowed card; unloads the model after
+  # every request so the card goes straight back to mining.
+  ollama:
+    image: ollama/ollama:latest
+    container_name: medicine-ollama
+    expose:
+      - "11434"
+    volumes:
+      - ./ollama:/root/.ollama
+    environment:
+      - OLLAMA_KEEP_ALIVE=0
+      - OLLAMA_MAX_LOADED_MODELS=1
+      - OLLAMA_NUM_PARALLEL=1
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              device_ids: ["${VISION_GPU_UUID:?set VISION_GPU_UUID in .env}"]
+              capabilities: [gpu]
+    restart: unless-stopped
+
+  # Announces MEDS_HOST on the LAN (mDNS). Needs the host network for multicast. Runs next to the
+  # gym app's own Avahi (both share UDP 5353; each answers only for its own name).
+  mdns:
+    build: ./mdns
+    container_name: medicine-mdns
+    network_mode: host
+    environment:
+      # also announces extra .local names for other stacks that have no Avahi of their own (e.g. lab.local)
+      - MDNS_HOSTS=${MEDS_HOST:-meds.local} ${EXTRA_MDNS_HOSTS:-}
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "pgrep -f avahi-daemon >/dev/null && netstat -lnu 2>/dev/null | grep -q ':5353'"]
+      interval: 30s
+      timeout: 5s
+      start_period: 150s
