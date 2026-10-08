@@ -1,0 +1,24 @@
+# Tiny phone book for the family's phones when they are away from home. Tailscale's "split DNS"
+# sends every *.home question here; each name maps to that app's Tailscale address (100.x.y.z).
+# Nothing else is answered or forwarded — no upstream servers, no browsing history.
+port=53
+bind-dynamic
+no-resolv
+no-hosts
+no-poll
+local=/home/
+domain-needed
+cache-size=0
+log-queries
+
+# name -> Tailscale address. Fill in / update with: docker compose exec tailscale tailscale ip -4
+address=/meds.home/100.x.y.z
+
+# Every other .home name must be here too, otherwise phones with Tailscale on get "no such name"
+# even at home (split DNS sends ALL .home questions here). Apps without their own Tailscale node
+# point at the server's LAN address: they work at home exactly as before and not away.
+address=/gym.home/<server LAN IP>
+address=/lab.home/<server LAN IP>
+
+# Trading City dashboard (its own Tailscale node "city")
+address=/city.home/100.x.y.z
