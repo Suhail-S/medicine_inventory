@@ -23,11 +23,26 @@ Runs in Docker as three containers: `medicine-proxy` (nginx, HTTPS on 443), `med
 `medicine-mdns` (Avahi announcing `meds.local`).
 It is completely separate from the gym app on port 80, so it can be exposed on its own later.
 
-## Run it
+## Screenshots
+
+Taken from a demo instance with made-up stock.
+
+<table><tr>
+<td align="center" valign="top"><img src="docs/screenshots/stock.png" width="200" alt="1. Stock, with expired and expiring packs flagged"><br><sub>1. Stock, with expired and expiring packs flagged</sub></td>
+<td align="center" valign="top"><img src="docs/screenshots/add.png" width="200" alt="2. Add by camera or by hand"><br><sub>2. Add by camera or by hand</sub></td>
+<td align="center" valign="top"><img src="docs/screenshots/form.png" width="200" alt="3. The manual form"><br><sub>3. The manual form</sub></td>
+<td align="center" valign="top"><img src="docs/screenshots/pack.png" width="200" alt="4. A medicine's packs: take out, add, link barcodes"><br><sub>4. A medicine's packs: take out, add, link barcodes</sub></td>
+<td align="center" valign="top"><img src="docs/screenshots/expiry.png" width="200" alt="5. Expiry check"><br><sub>5. Expiry check</sub></td>
+</tr></table>
+
+## Install and run
+
+Needs Docker with the Compose plugin on a machine in your home network. The stack as shipped also expects an NVIDIA GPU with the NVIDIA Container Toolkit, used by the local vision model that reads box photos.
 
 ```sh
+git clone https://github.com/Suhail-S/medicine_inventory.git && cd medicine_inventory
 cp .env.example .env          # adjust MEDS_HOST / LAN_IP if needed
-cp dns/dnsmasq.conf.example dns/dnsmasq.conf   # only needed for the Tailscale setup below
+cp dns/dnsmasq.conf.example dns/dnsmasq.conf   # phone book for the Tailscale setup below (the dns container mounts it)
 sh tls/make-certs.sh          # private root CA + server certificate (uses docker, no host tools)
 docker compose up -d --build
 ```
